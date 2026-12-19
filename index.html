@@ -1,0 +1,2117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LensForge — Deep Multi-Engine Photo Search</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              200: '#c7d2fe',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+    body {
+      font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    }
+
+    .photo-card img {
+      transition: transform 0.35s ease;
+    }
+    .photo-card:hover img {
+      transform: scale(1.03);
+    }
+
+    .dropzone-active {
+      border-color: #4f46e5 !important;
+      background-color: rgba(79, 70, 229, 0.08) !important;
+    }
+
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.35);
+      border-radius: 9999px;
+    }
+    .dark .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade {
+      animation: fadeIn 0.22s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200 overflow-x-hidden">
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-40 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <button id="brandBtn" type="button" class="flex items-center gap-2.5 text-left group shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+          <i data-lucide="scan-search" class="w-5 h-5"></i>
+        </div>
+        <div class="leading-tight">
+          <div class="font-bold text-base tracking-tight text-slate-900 dark:text-white">LensForge</div>
+          <div class="hidden sm:block text-[11px] font-medium text-slate-500 dark:text-slate-400">Multi-Engine Deep Photo Search</div>
+        </div>
+      </button>
+
+      <!-- Center Mode Switcher (Desktop/Tablet) -->
+      <nav aria-label="Search Modes" class="hidden md:flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70">
+        <button type="button" data-mode="describe" class="mode-tab px-3.5 py-1.5 rounded-lg text-sm font-medium flex items-center gap-1.5 transition-all whitespace-nowrap">
+          <i data-lucide="text-search" class="w-4 h-4"></i>
+          <span>Describe Photo</span>
+        </button>
+        <button type="button" data-mode="reverse" class="mode-tab px-3.5 py-1.5 rounded-lg text-sm font-medium flex items-center gap-1.5 transition-all whitespace-nowrap">
+          <i data-lucide="image-up" class="w-4 h-4"></i>
+          <span>Attach / Reverse</span>
+        </button>
+        <button type="button" data-mode="saved" class="mode-tab px-3.5 py-1.5 rounded-lg text-sm font-medium flex items-center gap-1.5 transition-all whitespace-nowrap">
+          <i data-lucide="bookmark" class="w-4 h-4"></i>
+          <span>Shortlist</span>
+          <span id="savedBadgeDesktop" class="ml-0.5 px-1.5 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">0</span>
+        </button>
+      </nav>
+
+      <!-- Right Actions -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="historyBtn" type="button" title="Search History" class="relative p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+          <i data-lucide="history" class="w-5 h-5"></i>
+        </button>
+        <button id="themeBtn" type="button" title="Toggle Dark Mode" class="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+          <i data-lucide="moon" class="w-5 h-5 dark:hidden"></i>
+          <i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Mode Switcher -->
+    <div class="md:hidden border-t border-slate-200/70 dark:border-slate-800/70 px-3 py-2 bg-white dark:bg-slate-900">
+      <div class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+        <button type="button" data-mode="describe" class="mode-tab py-1.5 px-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1 transition-all whitespace-nowrap">
+          <i data-lucide="text-search" class="w-3.5 h-3.5"></i>
+          <span>Describe</span>
+        </button>
+        <button type="button" data-mode="reverse" class="mode-tab py-1.5 px-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1 transition-all whitespace-nowrap">
+          <i data-lucide="image-up" class="w-3.5 h-3.5"></i>
+          <span>Reverse</span>
+        </button>
+        <button type="button" data-mode="saved" class="mode-tab py-1.5 px-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1 transition-all whitespace-nowrap">
+          <i data-lucide="bookmark" class="w-3.5 h-3.5"></i>
+          <span>Saved</span>
+          <span id="savedBadgeMobile" class="px-1 rounded text-[10px] font-semibold bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+    <!-- ==================== MODE 1: DESCRIBE PHOTO ==================== -->
+    <section id="view-describe" class="space-y-6 animate-fade">
+      <!-- Hero Search Panel -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Search the web deep by description</h1>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">Live results from open photo archives plus operator-tuned launchers for 10+ search engines.</p>
+          </div>
+          <button id="toggleOperatorsBtn" type="button" class="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+            <span>Deep Filters</span>
+            <i id="operatorsChevron" data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform"></i>
+          </button>
+        </div>
+
+        <!-- Primary Search Bar -->
+        <form id="describeForm" class="flex flex-col sm:flex-row gap-2.5">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input
+              id="queryInput"
+              type="text"
+              placeholder="Describe the photo (e.g., Library of Alexandria interior, vintage brass Leica camera, red aurora)..."
+              class="w-full h-12 pl-11 pr-10 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm sm:text-base text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition-all"
+              autocomplete="off"
+            />
+            <button id="clearQueryBtn" type="button" title="Clear query" class="hidden absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <button
+            id="runSearchBtn"
+            type="submit"
+            class="h-12 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition-all shrink-0"
+          >
+            <i data-lucide="radar" class="w-4 h-4"></i>
+            <span>Deep Search</span>
+          </button>
+        </form>
+
+        <!-- Example Quick Searches -->
+        <div class="mt-3 flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-medium text-slate-400 mr-1">Try:</span>
+          <button type="button" class="example-chip px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 dark:bg-slate-800 dark:hover:bg-indigo-500/20 dark:text-slate-300 dark:hover:text-indigo-300 transition-colors" data-q="Mediterranean lighthouse sunset">Mediterranean lighthouse sunset</button>
+          <button type="button" class="example-chip px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 dark:bg-slate-800 dark:hover:bg-indigo-500/20 dark:text-slate-300 dark:hover:text-indigo-300 transition-colors" data-q="Jupiter Great Red Spot">Jupiter Great Red Spot</button>
+          <button type="button" class="example-chip px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 dark:bg-slate-800 dark:hover:bg-indigo-500/20 dark:text-slate-300 dark:hover:text-indigo-300 transition-colors" data-q="vintage film camera lens">vintage film camera lens</button>
+          <button type="button" class="example-chip px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 dark:bg-slate-800 dark:hover:bg-indigo-500/20 dark:text-slate-300 dark:hover:text-indigo-300 transition-colors" data-q="ancient Egyptian temple columns">ancient Egyptian temple columns</button>
+        </div>
+
+        <!-- Deep Search Operators Panel -->
+        <div id="operatorsPanel" class="mt-5 pt-5 border-t border-slate-200 dark:border-slate-800 space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label for="exactInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Exact phrase ("...")</label>
+              <input id="exactInput" type="text" placeholder="e.g. Qaitbay Citadel" class="filter-input w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+            </div>
+            <div>
+              <label for="excludeInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Exclude words (-word)</label>
+              <input id="excludeInput" type="text" placeholder="e.g. watermark, vector, cartoon" class="filter-input w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+            </div>
+            <div>
+              <label for="siteInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Site / domain scope</label>
+              <input id="siteInput" type="text" placeholder="e.g. wikimedia.org" class="filter-input w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+            </div>
+            <div>
+              <label for="filetypeSelect" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">File format</label>
+              <select id="filetypeSelect" class="filter-input w-full h-9 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                <option value="">Any format</option>
+                <option value="jpg">JPG / JPEG</option>
+                <option value="png">PNG (transparent/lossless)</option>
+                <option value="webp">WebP</option>
+                <option value="gif">GIF</option>
+                <option value="svg">SVG</option>
+              </select>
+            </div>
+            <div>
+              <label for="sizeSelect" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Resolution / Size</label>
+              <select id="sizeSelect" class="filter-input w-full h-9 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                <option value="">Any size</option>
+                <option value="large">Large / High-Res</option>
+                <option value="xlarge">Wallpaper / Ultra-HD (4K+)</option>
+                <option value="medium">Medium</option>
+                <option value="icon">Icon / Small</option>
+              </select>
+            </div>
+            <div>
+              <label for="aspectSelect" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Aspect ratio</label>
+              <select id="aspectSelect" class="filter-input w-full h-9 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                <option value="">Any orientation</option>
+                <option value="wide">Wide / Landscape</option>
+                <option value="tall">Tall / Portrait</option>
+                <option value="square">Square (1:1)</option>
+                <option value="panoramic">Panoramic</option>
+              </select>
+            </div>
+            <div>
+              <label for="licenseSelect" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Usage rights / License</label>
+              <select id="licenseSelect" class="filter-input w-full h-9 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                <option value="">Any license</option>
+                <option value="cc">Creative Commons</option>
+                <option value="commercial">Commercial reuse</option>
+                <option value="pd">Public Domain / CC0</option>
+              </select>
+            </div>
+            <div>
+              <label for="timeSelect" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Time range</label>
+              <select id="timeSelect" class="filter-input w-full h-9 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                <option value="">Any time</option>
+                <option value="day">Past 24 hours</option>
+                <option value="week">Past week</option>
+                <option value="month">Past month</option>
+                <option value="year">Past year</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Site Presets + Dominant Color Tag -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">Site presets:</span>
+              <button type="button" class="site-preset px-2 py-0.5 rounded-md text-xs border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors" data-site="">All web</button>
+              <button type="button" class="site-preset px-2 py-0.5 rounded-md text-xs border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors" data-site="wikimedia.org">Wikimedia</button>
+              <button type="button" class="site-preset px-2 py-0.5 rounded-md text-xs border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors" data-site="unsplash.com">Unsplash</button>
+              <button type="button" class="site-preset px-2 py-0.5 rounded-md text-xs border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors" data-site="flickr.com">Flickr</button>
+              <button type="button" class="site-preset px-2 py-0.5 rounded-md text-xs border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors" data-site="reddit.com">Reddit</button>
+              <button type="button" class="site-preset px-2 py-0.5 rounded-md text-xs border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors" data-site="archive.org">Archive.org</button>
+            </div>
+            <button id="resetFiltersBtn" type="button" class="text-xs font-medium text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 transition-colors">Reset filters</button>
+          </div>
+        </div>
+
+        <!-- Compiled Operator Query Preview -->
+        <div class="mt-4 flex flex-col sm:flex-row sm:items-center gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+          <div class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 shrink-0">
+            <i data-lucide="terminal" class="w-3.5 h-3.5"></i>
+            <span>Compiled Query</span>
+          </div>
+          <code id="compiledQueryText" class="text-xs font-mono text-indigo-700 dark:text-indigo-300 truncate flex-1">Enter a photo description above to compile multi-engine queries</code>
+          <button id="copyCompiledQueryBtn" type="button" class="self-start sm:self-auto px-2.5 py-1 rounded-lg text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1 shrink-0 transition-colors">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <span>Copy</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- External Search Engine Launch Matrix -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <i data-lucide="globe" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+              <span>Multi-Engine Launch Matrix</span>
+              <span id="selectedEnginesCount" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">0 selected</span>
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Select engines and launch individually or in batch with all your deep operators applied.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="selectAllTextEnginesBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Select All</button>
+            <button id="copyAllTextUrlsBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1 transition-colors">
+              <i data-lucide="link" class="w-3.5 h-3.5"></i>
+              <span>Copy URLs</span>
+            </button>
+            <button id="launchSelectedTextBtn" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white inline-flex items-center gap-1.5 transition-colors">
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+              <span>Launch Selected</span>
+            </button>
+          </div>
+        </div>
+        <div id="textEnginesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5"></div>
+      </div>
+
+      <!-- Live In-App Results (Open Multi-Archive Search) -->
+      <div class="space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="space-y-1.5">
+            <h2 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <i data-lucide="sparkles" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+              <span>Live Open-Web Results</span>
+              <span id="totalLiveCount" class="text-xs font-semibold text-slate-500 dark:text-slate-400">(0 photos)</span>
+            </h2>
+            <!-- Per-engine live status badges -->
+            <div id="liveSourcePills" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
+
+          <!-- Result Filter & Sort -->
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="resultFilterInput" type="text" placeholder="Filter results..." class="h-8 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs w-36 focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+            <select id="minWidthSelect" class="h-8 px-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none">
+              <option value="0">Any width</option>
+              <option value="800">800px+</option>
+              <option value="1600">1600px+</option>
+              <option value="2500">2500px+</option>
+            </select>
+            <select id="sortSelect" class="h-8 px-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none">
+              <option value="relevance">Sort: Relevance</option>
+              <option value="resolution">Sort: Highest Res</option>
+              <option value="source">Sort: Source Engine</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Results Grid -->
+        <div id="liveResultsGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4"></div>
+
+        <!-- Empty / Initial State -->
+        <div id="liveEmptyState" class="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 py-14 px-6 text-center">
+          <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto mb-3">
+            <i data-lucide="telescope" class="w-6 h-6"></i>
+          </div>
+          <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Ready to search multiple open photo archives</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1">
+            Type a description above to simultaneously query <strong>Wikimedia Commons</strong>, <strong>Openverse</strong>, and <strong>NASA Images</strong> right here — and launch your deep operator query across 10 external search engines.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODE 2: ATTACH / REVERSE IMAGE ==================== -->
+    <section id="view-reverse" class="hidden space-y-6 animate-fade">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6 space-y-5">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Reverse search by attached photo or URL</h1>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">Extract dominant colors &amp; dimensions in-browser, then search across Google Lens, Bing, Yandex, TinEye, SauceNAO, IQDB, and ImgOps.</p>
+        </div>
+
+        <!-- Dropzone + URL Input Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <!-- Local File Dropzone -->
+          <div id="dropzone" tabindex="0" class="lg:col-span-7 relative rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/60 p-6 sm:p-8 flex flex-col items-center justify-center text-center cursor-pointer hover:border-indigo-400 dark:hover:border-indigo-500 transition-all min-h-[210px]">
+            <input id="fileInput" type="file" accept="image/*" class="hidden" />
+            <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-3">
+              <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+            </div>
+            <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">Drop a photo here, click to browse, or press <kbd class="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-[11px] font-mono">Ctrl+V</kbd></p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Supports JPG, PNG, WebP, GIF. Analyzed locally in your browser.</p>
+          </div>
+
+          <!-- Public URL Input + Context Clues -->
+          <div class="lg:col-span-5 flex flex-col justify-between gap-3 p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+            <div class="space-y-2">
+              <label for="imageUrlInput" class="block text-xs font-semibold text-slate-700 dark:text-slate-200">Or paste a public image URL</label>
+              <div class="flex gap-2">
+                <input id="imageUrlInput" type="url" placeholder="https://upload.wikimedia.org/.../photo.jpg" class="flex-1 h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/40" />
+                <button id="loadUrlBtn" type="button" class="h-10 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 transition-colors">Load URL</button>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">Public URLs generate instant one-click reverse search links for every engine without manual re-uploading.</p>
+            </div>
+
+            <div class="space-y-1.5 pt-3 border-t border-slate-200/80 dark:border-slate-800">
+              <label for="reverseCluesInput" class="block text-xs font-semibold text-slate-700 dark:text-slate-200">Optional text clues (hybrid search)</label>
+              <input id="reverseCluesInput" type="text" placeholder="e.g. photographer, city, decade, object name..." class="w-full h-9 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Attached Image Analysis Card (Hidden until image/URL loaded) -->
+        <div id="attachedAnalysisCard" class="hidden rounded-2xl border border-indigo-200/80 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 p-4 sm:p-5">
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+            <!-- Thumbnail Preview -->
+            <div class="md:col-span-4 space-y-2">
+              <div class="rounded-xl overflow-hidden bg-slate-200/70 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center max-h-64">
+                <img id="attachedPreviewImg" alt="Attached reference photo" class="max-h-64 w-auto max-w-full object-contain" />
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button id="copyImageClipboardBtn" type="button" class="flex-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors">
+                  <i data-lucide="clipboard-copy" class="w-3.5 h-3.5"></i>
+                  <span>Copy Image</span>
+                </button>
+                <button id="downloadPngBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                  <span>PNG</span>
+                </button>
+                <button id="clearAttachedBtn" type="button" title="Remove photo" class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center gap-1 transition-colors">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Extracted Metadata & Palette -->
+            <div class="md:col-span-8 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span id="attachedModeBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-100 text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-300 shrink-0">Local File</span>
+                  <h3 id="attachedNameText" class="text-sm font-bold text-slate-900 dark:text-white truncate">photo.jpg</h3>
+                </div>
+                <button id="searchByVisualCluesBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                  <span>Search Open Web with Clues</span>
+                </button>
+              </div>
+
+              <!-- Stats Grid -->
+              <div id="attachedStatsGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+
+              <!-- Dominant Color Palette -->
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">Extracted Dominant Palette</span>
+                  <span class="text-[11px] text-slate-500 dark:text-slate-400">Click swatch to copy hex</span>
+                </div>
+                <div id="paletteContainer" class="flex flex-wrap gap-2"></div>
+                <p id="paletteCorsNote" class="hidden text-[11px] text-amber-700 dark:text-amber-400">Color extraction is skipped for this external URL because the host blocks pixel reading, though all reverse-search URLs below still work directly.</p>
+              </div>
+
+              <!-- Local Upload Helper Notice -->
+              <div id="localFileNotice" class="hidden p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2">
+                <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                <div>
+                  <strong>Fastest workflow for local files:</strong> Click <strong>Copy Image</strong> above, then open any engine card below and press <kbd class="px-1 py-0.5 rounded bg-white/80 dark:bg-slate-900 border border-amber-300 dark:border-amber-700 font-mono text-[10px]">Ctrl+V</kbd> (or drag the saved file onto the engine's camera icon). External engines cannot pull private local bytes from a link.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Reverse Image Search Engine Matrix -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <i data-lucide="layers" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+              <span>Reverse Image Search Engines</span>
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Different engines excel at different matches: Yandex for faces/places, TinEye for earliest originals, SauceNAO for art/screenshots, Google Lens for objects.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="copyAllReverseUrlsBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1 transition-colors">
+              <i data-lucide="link" class="w-3.5 h-3.5"></i>
+              <span>Copy URLs</span>
+            </button>
+            <button id="launchSelectedReverseBtn" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white inline-flex items-center gap-1.5 transition-colors">
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+              <span>Open Selected</span>
+            </button>
+          </div>
+        </div>
+        <div id="reverseEnginesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== MODE 3: SAVED SHORTLIST ==================== -->
+    <section id="view-saved" class="hidden space-y-5 animate-fade">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Saved Photo Shortlist</h1>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">Bookmark photos across open-web searches, export links, or send any item straight to multi-engine reverse search.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="copySavedUrlsBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <span>Copy All URLs</span>
+          </button>
+          <button id="exportCsvBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors">
+            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+            <span>Export CSV</span>
+          </button>
+          <button id="exportJsonBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors">
+            <i data-lucide="file-json" class="w-3.5 h-3.5"></i>
+            <span>Export JSON</span>
+          </button>
+          <button id="clearSavedBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium text-rose-600 border border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/30 inline-flex items-center gap-1.5 transition-colors">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span>Clear</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="savedGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4"></div>
+
+      <div id="savedEmptyState" class="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 py-14 px-6 text-center">
+        <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto mb-3">
+          <i data-lucide="bookmark-plus" class="w-6 h-6"></i>
+        </div>
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white">No saved photos yet</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Click the bookmark icon on any live search result to save it to your shortlist.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- History Slide-over / Modal -->
+  <div id="historyModal" class="hidden fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+          <i data-lucide="history" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+          <span>Recent Searches</span>
+        </h3>
+        <div class="flex items-center gap-2">
+          <button id="clearHistoryBtn" type="button" class="text-xs text-rose-600 hover:underline">Clear</button>
+          <button id="closeHistoryBtn" type="button" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+      <div id="historyList" class="max-h-80 overflow-y-auto scrollbar-thin divide-y divide-slate-100 dark:divide-slate-800"></div>
+    </div>
+  </div>
+
+  <!-- Photo Detail / Lightbox Modal -->
+  <div id="lightboxModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-4xl max-h-[92vh] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col lg:flex-row">
+      <!-- Image side -->
+      <div class="lg:w-3/5 bg-slate-100 dark:bg-slate-950 flex items-center justify-center p-3 sm:p-5 relative min-h-[240px] max-h-[55vh] lg:max-h-[92vh]">
+        <img id="lbImage" alt="Selected photo preview" class="max-h-full max-w-full object-contain rounded-lg shadow-sm" />
+        <button id="closeLightboxBtn" type="button" title="Close preview" class="absolute top-3 right-3 p-2 rounded-full bg-slate-900/70 hover:bg-slate-900 text-white transition-colors">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <!-- Info side -->
+      <div class="lg:w-2/5 p-5 flex flex-col justify-between gap-4 overflow-y-auto scrollbar-thin max-h-[45vh] lg:max-h-[92vh]">
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span id="lbSourceBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">Source</span>
+            <span id="lbDimsBadge" class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"></span>
+            <span id="lbLicenseBadge" class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"></span>
+          </div>
+          <h3 id="lbTitle" class="text-base font-bold text-slate-900 dark:text-white leading-snug"></h3>
+          <p id="lbCreator" class="text-xs text-slate-500 dark:text-slate-400"></p>
+          <p id="lbDescription" class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-6"></p>
+        </div>
+
+        <div class="space-y-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <button id="lbReverseBtn" type="button" class="w-full py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors">
+            <i data-lucide="scan-search" class="w-4 h-4"></i>
+            <span>Reverse Search This Photo (8 Engines)</span>
+          </button>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="lbSaveBtn" type="button" class="py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors">
+              <i data-lucide="bookmark" class="w-3.5 h-3.5"></i>
+              <span>Save</span>
+            </button>
+            <button id="lbCopyUrlBtn" type="button" class="py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>Copy URL</span>
+            </button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <a id="lbSourceLink" href="#" target="_blank" rel="noopener noreferrer" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-medium flex items-center justify-center gap-1 transition-colors">
+              <span>Source Page</span>
+              <i data-lucide="external-link" class="w-3 h-3"></i>
+            </a>
+            <a id="lbFullImageLink" href="#" target="_blank" rel="noopener noreferrer" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-medium flex items-center justify-center gap-1 transition-colors">
+              <span>Full Image</span>
+              <i data-lucide="maximize-2" class="w-3 h-3"></i>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal (No native confirm()) -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4">
+      <div class="space-y-1">
+        <h3 id="confirmTitle" class="text-sm font-bold text-slate-900 dark:text-white">Confirm action</h3>
+        <p id="confirmMessage" class="text-xs text-slate-500 dark:text-slate-400">Are you sure?</p>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="confirmCancelBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800">Cancel</button>
+        <button id="confirmOkBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    (() => {
+      // ---------- Persistent Storage Helpers (safe in sandbox) ----------
+      const storage = {
+        get(key, fallback) {
+          try {
+            const raw = localStorage.getItem(key);
+            return raw ? JSON.parse(raw) : fallback;
+          } catch (_) {
+            return fallback;
+          }
+        },
+        set(key, val) {
+          try {
+            localStorage.setItem(key, JSON.stringify(val));
+          } catch (_) {}
+        }
+      };
+
+      // ---------- Engine Definitions ----------
+      const TEXT_ENGINES = [
+        {
+          id: 'google',
+          name: 'Google Images',
+          tag: 'Broadest index',
+          accent: 'bg-blue-500',
+          selected: true,
+          buildUrl(q, f) {
+            const p = new URLSearchParams({ tbm: 'isch', q });
+            const tbs = [];
+            if (f.size === 'large') tbs.push('isz:l');
+            if (f.size === 'xlarge') tbs.push('isz:lt,islt:2mp');
+            if (f.size === 'medium') tbs.push('isz:m');
+            if (f.size === 'icon') tbs.push('isz:i');
+            if (f.aspect === 'wide') tbs.push('iar:w');
+            if (f.aspect === 'tall') tbs.push('iar:t');
+            if (f.aspect === 'square') tbs.push('iar:s');
+            if (f.aspect === 'panoramic') tbs.push('iar:xw');
+            if (f.license === 'cc') tbs.push('il:cl');
+            if (f.license === 'commercial') tbs.push('sur:fc');
+            if (f.license === 'pd') tbs.push('il:cl');
+            if (f.time === 'day') tbs.push('qdr:d');
+            if (f.time === 'week') tbs.push('qdr:w');
+            if (f.time === 'month') tbs.push('qdr:m');
+            if (f.time === 'year') tbs.push('qdr:y');
+            if (f.filetype) tbs.push('ift:' + f.filetype);
+            if (tbs.length) p.set('tbs', tbs.join(','));
+            return 'https://www.google.com/search?' + p.toString();
+          }
+        },
+        {
+          id: 'bing',
+          name: 'Bing Images',
+          tag: 'Strong visual filters',
+          accent: 'bg-sky-500',
+          selected: true,
+          buildUrl(q, f) {
+            const p = new URLSearchParams({ q });
+            const filters = [];
+            if (f.size === 'large') filters.push('filterui:imagesize-large');
+            if (f.size === 'xlarge') filters.push('filterui:imagesize-wallpaper');
+            if (f.size === 'medium') filters.push('filterui:imagesize-medium');
+            if (f.size === 'icon') filters.push('filterui:imagesize-small');
+            if (f.aspect === 'wide') filters.push('filterui:aspect-wide');
+            if (f.aspect === 'tall') filters.push('filterui:aspect-tall');
+            if (f.aspect === 'square') filters.push('filterui:aspect-square');
+            if (f.license === 'cc') filters.push('filterui:license-L2_L3_L4_L5_L6_L7');
+            if (f.license === 'commercial') filters.push('filterui:license-L2_L3_L4');
+            if (f.license === 'pd') filters.push('filterui:license-L1');
+            if (f.time === 'day') filters.push('filterui:age-lt1440');
+            if (f.time === 'week') filters.push('filterui:age-lt10080');
+            if (f.time === 'month') filters.push('filterui:age-lt43200');
+            if (f.time === 'year') filters.push('filterui:age-lt525600');
+            if (filters.length) p.set('qft', '+' + filters.join('+'));
+            return 'https://www.bing.com/images/search?' + p.toString();
+          }
+        },
+        {
+          id: 'yandex',
+          name: 'Yandex Images',
+          tag: 'Deep global & EU/RU',
+          accent: 'bg-rose-500',
+          selected: true,
+          buildUrl(q, f) {
+            const p = new URLSearchParams({ text: q });
+            if (f.size === 'large' || f.size === 'xlarge') p.set('isize', 'large');
+            else if (f.size === 'medium') p.set('isize', 'medium');
+            else if (f.size === 'icon') p.set('isize', 'small');
+            if (f.aspect === 'wide' || f.aspect === 'panoramic') p.set('iorient', 'horizontal');
+            if (f.aspect === 'tall') p.set('iorient', 'vertical');
+            if (f.aspect === 'square') p.set('iorient', 'square');
+            if (f.filetype === 'jpg') p.set('type', 'jpg');
+            if (f.filetype === 'png') p.set('type', 'png');
+            if (f.filetype === 'gif') p.set('type', 'gif');
+            return 'https://yandex.com/images/search?' + p.toString();
+          }
+        },
+        {
+          id: 'duckduckgo',
+          name: 'DuckDuckGo',
+          tag: 'Privacy-first index',
+          accent: 'bg-orange-500',
+          selected: true,
+          buildUrl(q) {
+            const p = new URLSearchParams({ q, iax: 'images', ia: 'images' });
+            return 'https://duckduckgo.com/?' + p.toString();
+          }
+        },
+        {
+          id: 'brave',
+          name: 'Brave Images',
+          tag: 'Independent index',
+          accent: 'bg-amber-500',
+          selected: false,
+          buildUrl(q) {
+            return 'https://search.brave.com/images?q=' + encodeURIComponent(q);
+          }
+        },
+        {
+          id: 'qwant',
+          name: 'Qwant Images',
+          tag: 'European web index',
+          accent: 'bg-violet-500',
+          selected: false,
+          buildUrl(q) {
+            return 'https://www.qwant.com/?t=images&q=' + encodeURIComponent(q);
+          }
+        },
+        {
+          id: 'wikimedia',
+          name: 'Wikimedia Commons',
+          tag: 'Open high-res media',
+          accent: 'bg-emerald-600',
+          selected: false,
+          buildUrl(q) {
+            return 'https://commons.wikimedia.org/w/index.php?search=' + encodeURIComponent(q) + '&title=Special:MediaSearch&type=image';
+          }
+        },
+        {
+          id: 'openverse',
+          name: 'Openverse',
+          tag: '900M+ open images',
+          accent: 'bg-fuchsia-600',
+          selected: false,
+          buildUrl(q) {
+            return 'https://openverse.org/search/image?q=' + encodeURIComponent(q);
+          }
+        },
+        {
+          id: 'flickr',
+          name: 'Flickr',
+          tag: 'Original photography',
+          accent: 'bg-pink-500',
+          selected: false,
+          buildUrl(q) {
+            return 'https://www.flickr.com/search/?text=' + encodeURIComponent(q);
+          }
+        },
+        {
+          id: 'archive',
+          name: 'Internet Archive',
+          tag: 'Historical & rare',
+          accent: 'bg-slate-600',
+          selected: false,
+          buildUrl(q) {
+            return 'https://archive.org/search?query=' + encodeURIComponent(q) + '&and[]=mediatype%3A%22image%22';
+          }
+        }
+      ];
+
+      const REVERSE_ENGINES = [
+        {
+          id: 'lens',
+          name: 'Google Lens',
+          specialty: 'Objects, products, text & visual matches',
+          accent: 'bg-blue-600',
+          selected: true,
+          uploadHome: 'https://images.google.com/',
+          urlFor(imgUrl) { return 'https://lens.google.com/uploadbyurl?url=' + encodeURIComponent(imgUrl); }
+        },
+        {
+          id: 'yandex_rev',
+          name: 'Yandex Images',
+          specialty: 'Best for landmarks, scenes & similar crops',
+          accent: 'bg-rose-600',
+          selected: true,
+          uploadHome: 'https://yandex.com/images/',
+          urlFor(imgUrl) { return 'https://yandex.com/images/search?rpt=imageview&url=' + encodeURIComponent(imgUrl); }
+        },
+        {
+          id: 'bing_rev',
+          name: 'Bing Visual Search',
+          specialty: 'Visual shopping, crops & related web pages',
+          accent: 'bg-sky-600',
+          selected: true,
+          uploadHome: 'https://www.bing.com/visualsearch',
+          urlFor(imgUrl) { return 'https://www.bing.com/images/search?view=detailv2&iss=sbi&form=SBIVSP&sbisrc=UrlPaste&q=imgurl:' + encodeURIComponent(imgUrl); }
+        },
+        {
+          id: 'tineye',
+          name: 'TinEye',
+          specialty: 'Exact matches & oldest indexed source',
+          accent: 'bg-indigo-600',
+          selected: true,
+          uploadHome: 'https://tineye.com/',
+          urlFor(imgUrl) { return 'https://tineye.com/search/?url=' + encodeURIComponent(imgUrl); }
+        },
+        {
+          id: 'google_classic',
+          name: 'Google Classic',
+          specialty: 'Traditional image index fallback',
+          accent: 'bg-emerald-600',
+          selected: false,
+          uploadHome: 'https://images.google.com/',
+          urlFor(imgUrl) { return 'https://www.google.com/searchbyimage?sbisrc=4chanx&image_url=' + encodeURIComponent(imgUrl); }
+        },
+        {
+          id: 'saucenao',
+          name: 'SauceNAO',
+          specialty: 'Artwork, photography credits & anime',
+          accent: 'bg-slate-700',
+          selected: false,
+          uploadHome: 'https://saucenao.com/',
+          urlFor(imgUrl) { return 'https://saucenao.com/search.php?db=999&url=' + encodeURIComponent(imgUrl); }
+        },
+        {
+          id: 'iqdb',
+          name: 'IQDB',
+          specialty: 'Multi-board illustration & media index',
+          accent: 'bg-amber-600',
+          selected: false,
+          uploadHome: 'https://iqdb.org/',
+          urlFor(imgUrl) { return 'https://iqdb.org/?url=' + encodeURIComponent(imgUrl); }
+        },
+        {
+          id: 'imgops',
+          name: 'ImgOps Meta-Hub',
+          specialty: 'All-in-one reverse, EXIF & forensics hub',
+          accent: 'bg-violet-600',
+          selected: false,
+          uploadHome: 'https://imgops.com/',
+          urlFor(imgUrl) { return 'https://imgops.com/' + imgUrl.replace(/^https?:\/\//, ''); }
+        }
+      ];
+
+      // ---------- App State ----------
+      const state = {
+        mode: 'describe',
+        theme: storage.get('lf_theme', 'light'),
+        operatorsOpen: true,
+        selectedTextEngines: new Set(TEXT_ENGINES.filter(e => e.selected).map(e => e.id)),
+        selectedReverseEngines: new Set(REVERSE_ENGINES.filter(e => e.selected).map(e => e.id)),
+        liveResults: [],
+        activeSourceFilter: 'all',
+        sourceStatuses: {
+          wikimedia: { label: 'Wikimedia Commons', status: 'idle', count: 0 },
+          openverse: { label: 'Openverse', status: 'idle', count: 0 },
+          nasa: { label: 'NASA Images', status: 'idle', count: 0 }
+        },
+        lastQuery: '',
+        attached: null, // { type: 'file'|'url', name, src, url?, width, height, fileSize?, mime?, blob?, palette: [], tone?, colorKeyword? }
+        saved: storage.get('lf_saved', []),
+        history: storage.get('lf_history', []),
+        activeLightboxItem: null,
+        confirmCallback: null,
+        searchSeq: 0
+      };
+
+      // ---------- DOM Shortcuts ----------
+      const $ = (id) => document.getElementById(id);
+
+      // ---------- Theme ----------
+      function applyTheme() {
+        document.documentElement.classList.toggle('dark', state.theme === 'dark');
+        storage.set('lf_theme', state.theme);
+      }
+      applyTheme();
+
+      // ---------- Toast ----------
+      function showToast(msg, type = 'info') {
+        const el = document.createElement('div');
+        const styles = {
+          info: 'bg-slate-900 text-white dark:bg-white dark:text-slate-900',
+          success: 'bg-emerald-600 text-white',
+          warn: 'bg-amber-600 text-white',
+          error: 'bg-rose-600 text-white'
+        };
+        el.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl text-xs font-medium shadow-lg flex items-center gap-2 animate-fade ${styles[type] || styles.info}`;
+        el.textContent = msg;
+        $('toastContainer').appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => el.remove(), 260);
+        }, 2800);
+      }
+
+      // ---------- Safe Clipboard Copy ----------
+      async function copyText(text, successMsg = 'Copied to clipboard') {
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+          }
+          showToast(successMsg, 'success');
+        } catch (_) {
+          showToast('Could not copy automatically', 'error');
+        }
+      }
+
+      // ---------- In-page Confirm Modal ----------
+      function openConfirm(title, message, onConfirm) {
+        $('confirmTitle').textContent = title;
+        $('confirmMessage').textContent = message;
+        state.confirmCallback = onConfirm;
+        $('confirmModal').classList.remove('hidden');
+      }
+
+      // ---------- Filters & Compiled Query ----------
+      function getFilters() {
+        return {
+          query: $('queryInput').value.trim(),
+          exact: $('exactInput').value.trim(),
+          exclude: $('excludeInput').value.trim(),
+          site: $('siteInput').value.trim(),
+          filetype: $('filetypeSelect').value,
+          size: $('sizeSelect').value,
+          aspect: $('aspectSelect').value,
+          license: $('licenseSelect').value,
+          time: $('timeSelect').value
+        };
+      }
+
+      function compileDeepQuery(f) {
+        const parts = [];
+        if (f.query) parts.push(f.query);
+        if (f.exact) parts.push(`"${f.exact.replace(/"/g, '')}"`);
+        if (f.exclude) {
+          f.exclude.split(/[\s,]+/).filter(Boolean).forEach(w => {
+            parts.push('-' + w.replace(/^-+/, ''));
+          });
+        }
+        if (f.site) {
+          const cleanSite = f.site.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+          if (cleanSite) parts.push(`site:${cleanSite}`);
+        }
+        if (f.filetype) parts.push(`filetype:${f.filetype}`);
+        return parts.join(' ').trim();
+      }
+
+      function compileCleanApiQuery(f) {
+        const parts = [];
+        if (f.query) parts.push(f.query);
+        if (f.exact) parts.push(f.exact);
+        return parts.join(' ').trim();
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      // ---------- Mode Switching ----------
+      function setMode(mode) {
+        state.mode = mode;
+        ['describe', 'reverse', 'saved'].forEach(m => {
+          $('view-' + m).classList.toggle('hidden', m !== mode);
+        });
+        document.querySelectorAll('.mode-tab').forEach(btn => {
+          const active = btn.dataset.mode === mode;
+          btn.className = btn.className
+            .replace(/bg-white|dark:bg-slate-900|text-indigo-700|dark:text-indigo-300|shadow-sm|text-slate-600|dark:text-slate-300|hover:text-slate-900|dark:hover:text-white/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (active) {
+            btn.classList.add('bg-white', 'dark:bg-slate-900', 'text-indigo-700', 'dark:text-indigo-300', 'shadow-sm');
+          } else {
+            btn.classList.add('text-slate-600', 'dark:text-slate-300', 'hover:text-slate-900', 'dark:hover:text-white');
+          }
+        });
+        if (mode === 'saved') renderSaved();
+        if (mode === 'reverse') renderReverseEngines();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // ---------- Render Text Engines Matrix ----------
+      function renderTextEngines() {
+        const f = getFilters();
+        const compiled = compileDeepQuery(f);
+        $('compiledQueryText').textContent = compiled || 'Enter a photo description above to compile multi-engine queries';
+        $('clearQueryBtn').classList.toggle('hidden', !f.query);
+        $('selectedEnginesCount').textContent = `${state.selectedTextEngines.size} selected`;
+
+        const grid = $('textEnginesGrid');
+        grid.innerHTML = '';
+        TEXT_ENGINES.forEach(eng => {
+          const isSelected = state.selectedTextEngines.has(eng.id);
+          const url = compiled ? eng.buildUrl(compiled, f) : '';
+          const card = document.createElement('div');
+          card.className = `rounded-xl border p-3 flex flex-col justify-between gap-2.5 transition-all ${
+            isSelected
+              ? 'border-indigo-300 dark:border-indigo-700/80 bg-indigo-50/40 dark:bg-indigo-950/20'
+              : 'border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/40'
+          }`;
+          card.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <label class="flex items-start gap-2 cursor-pointer flex-1 min-w-0">
+                <input type="checkbox" class="engine-checkbox mt-0.5 accent-indigo-600 rounded" data-engine-id="${eng.id}" ${isSelected ? 'checked' : ''} />
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full ${eng.accent} shrink-0"></span>
+                    <span class="text-xs font-bold text-slate-900 dark:text-white truncate">${escapeHtml(eng.name)}</span>
+                  </div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(eng.tag)}</div>
+                </div>
+              </label>
+            </div>
+            <div class="flex items-center gap-1.5">
+              ${url
+                ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="flex-1 py-1.5 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 text-[11px] font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1 transition-colors">
+                    <span>Open</span><i data-lucide="external-link" class="w-3 h-3"></i>
+                  </a>`
+                : `<span class="flex-1 py-1.5 px-2.5 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 text-[11px] text-slate-400 text-center">Needs query</span>`
+              }
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+
+        grid.querySelectorAll('.engine-checkbox').forEach(cb => {
+          cb.addEventListener('change', (e) => {
+            const id = e.target.dataset.engineId;
+            if (e.target.checked) state.selectedTextEngines.add(id);
+            else state.selectedTextEngines.delete(id);
+            renderTextEngines();
+          });
+        });
+
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // ---------- Live Multi-Archive Search (CORS-enabled public APIs) ----------
+      function stripHtml(html) {
+        if (!html) return '';
+        const div = document.createElement('div');
+        div.innerHTML = html;
+        return (div.textContent || div.innerText || '').trim();
+      }
+
+      async function searchWikimedia(query) {
+        const params = new URLSearchParams({
+          action: 'query',
+          generator: 'search',
+          gsrnamespace: '6',
+          gsrlimit: '20',
+          gsrsearch: `${query} filetype:bitmap`,
+          prop: 'imageinfo',
+          iiprop: 'url|size|mime|extmetadata',
+          iiurlwidth: '640',
+          format: 'json',
+          origin: '*'
+        });
+        const res = await fetch(`https://commons.wikimedia.org/w/api.php?${params.toString()}`);
+        if (!res.ok) throw new Error('Wikimedia error ' + res.status);
+        const data = await res.json();
+        const pages = data?.query?.pages ? Object.values(data.query.pages) : [];
+        return pages
+          .filter(p => p.imageinfo && p.imageinfo[0])
+          .map(p => {
+            const ii = p.imageinfo[0];
+            const meta = ii.extmetadata || {};
+            const title = (p.title || '').replace(/^File:/i, '').replace(/\.[^.]+$/, '').replace(/_/g, ' ');
+            return {
+              id: 'wiki_' + p.pageid,
+              source: 'wikimedia',
+              sourceLabel: 'Wikimedia Commons',
+              title: title || 'Untitled photo',
+              thumb: ii.thumburl || ii.url,
+              fullUrl: ii.url,
+              pageUrl: ii.descriptionurl || `https://commons.wikimedia.org/wiki/${encodeURIComponent(p.title)}`,
+              width: ii.width || 0,
+              height: ii.height || 0,
+              license: meta.LicenseShortName?.value || 'Open License',
+              creator: stripHtml(meta.Artist?.value) || 'Wikimedia Contributor',
+              description: stripHtml(meta.ImageDescription?.value) || ''
+            };
+          })
+          .filter(item => item.fullUrl && !/\.(tif|tiff|pdf|djvu)$/i.test(item.fullUrl));
+      }
+
+      async function searchOpenverse(query, filters) {
+        const params = new URLSearchParams({ q: query, page_size: '20' });
+        if (filters.license === 'commercial') params.set('license_type', 'commercial');
+        if (filters.license === 'pd') params.set('license', 'cc0,pdm');
+        if (filters.aspect === 'wide') params.set('aspect_ratio', 'wide');
+        if (filters.aspect === 'tall') params.set('aspect_ratio', 'tall');
+        if (filters.aspect === 'square') params.set('aspect_ratio', 'square');
+        if (filters.size === 'large' || filters.size === 'xlarge') params.set('size', 'large');
+        const res = await fetch(`https://api.openverse.org/v1/images/?${params.toString()}`);
+        if (!res.ok) throw new Error('Openverse error ' + res.status);
+        const data = await res.json();
+        return (data.results || []).map(img => ({
+          id: 'ov_' + img.id,
+          source: 'openverse',
+          sourceLabel: 'Openverse' + (img.source ? ` · ${img.source}` : ''),
+          title: img.title || 'Untitled image',
+          thumb: img.thumbnail || img.url,
+          fullUrl: img.url,
+          pageUrl: img.foreign_landing_url || img.url,
+          width: img.width || 0,
+          height: img.height || 0,
+          license: img.license ? img.license.toUpperCase() : 'Creative Commons',
+          creator: img.creator || 'Unknown creator',
+          description: img.tags ? img.tags.slice(0, 8).map(t => t.name).join(', ') : ''
+        })).filter(item => item.fullUrl);
+      }
+
+      async function searchNasa(query) {
+        const params = new URLSearchParams({ q: query, media_type: 'image', page_size: '16' });
+        const res = await fetch(`https://images-api.nasa.gov/search?${params.toString()}`);
+        if (!res.ok) throw new Error('NASA error ' + res.status);
+        const data = await res.json();
+        const items = data?.collection?.items || [];
+        return items.map(it => {
+          const d = it.data?.[0] || {};
+          const link = it.links?.find(l => l.render === 'image')?.href || it.links?.[0]?.href;
+          if (!link) return null;
+          return {
+            id: 'nasa_' + (d.nasa_id || Math.random().toString(36).slice(2)),
+            source: 'nasa',
+            sourceLabel: 'NASA Images',
+            title: d.title || 'NASA Image',
+            thumb: link,
+            fullUrl: link,
+            pageUrl: `https://images.nasa.gov/details/${encodeURIComponent(d.nasa_id || '')}`,
+            width: 0,
+            height: 0,
+            license: 'Public Domain (NASA)',
+            creator: d.center || 'NASA',
+            description: d.description || ''
+          };
+        }).filter(Boolean);
+      }
+
+      async function runLiveSearch(rawQuery) {
+        const f = getFilters();
+        const apiQuery = (rawQuery || compileCleanApiQuery(f)).trim();
+        if (!apiQuery) {
+          showToast('Enter a photo description first', 'warn');
+          $('queryInput').focus();
+          return;
+        }
+
+        const seq = ++state.searchSeq;
+        state.lastQuery = apiQuery;
+        state.activeSourceFilter = 'all';
+        state.liveResults = [];
+
+        // Save history
+        const compiled = compileDeepQuery(f) || apiQuery;
+        state.history = [
+          { q: apiQuery, compiled, ts: Date.now() },
+          ...state.history.filter(h => h.q.toLowerCase() !== apiQuery.toLowerCase())
+        ].slice(0, 18);
+        storage.set('lf_history', state.history);
+
+        Object.keys(state.sourceStatuses).forEach(k => {
+          state.sourceStatuses[k].status = 'loading';
+          state.sourceStatuses[k].count = 0;
+        });
+        renderTextEngines();
+        renderSourcePills();
+        renderLiveResults();
+
+        const runners = [
+          { key: 'wikimedia', fn: () => searchWikimedia(apiQuery) },
+          { key: 'openverse', fn: () => searchOpenverse(apiQuery, f) },
+          { key: 'nasa', fn: () => searchNasa(apiQuery) }
+        ];
+
+        const seenUrls = new Set();
+
+        await Promise.allSettled(runners.map(async ({ key, fn }) => {
+          try {
+            const list = await fn();
+            if (seq !== state.searchSeq) return;
+            const fresh = [];
+            list.forEach(item => {
+              const norm = (item.fullUrl || '').split('?')[0].toLowerCase();
+              if (norm && !seenUrls.has(norm)) {
+                seenUrls.add(norm);
+                fresh.push(item);
+              }
+            });
+            state.sourceStatuses[key].status = 'done';
+            state.sourceStatuses[key].count = fresh.length;
+            state.liveResults = interleaveResults([...state.liveResults, ...fresh]);
+          } catch (_) {
+            if (seq !== state.searchSeq) return;
+            state.sourceStatuses[key].status = 'error';
+            state.sourceStatuses[key].count = 0;
+          }
+          renderSourcePills();
+          renderLiveResults();
+        }));
+      }
+
+      // Interleave results across sources so top rows reflect multi-engine diversity
+      function interleaveResults(items) {
+        const buckets = {};
+        items.forEach(it => {
+          if (!buckets[it.source]) buckets[it.source] = [];
+          buckets[it.source].push(it);
+        });
+        const keys = Object.keys(buckets);
+        const out = [];
+        let i = 0;
+        let added = true;
+        while (added) {
+          added = false;
+          for (const k of keys) {
+            if (i < buckets[k].length) {
+              out.push(buckets[k][i]);
+              added = true;
+            }
+          }
+          i++;
+        }
+        return out;
+      }
+
+      function renderSourcePills() {
+        const container = $('liveSourcePills');
+        container.innerHTML = '';
+
+        const totalAll = state.liveResults.length;
+        const makePill = (key, label, status, count) => {
+          const active = state.activeSourceFilter === key;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 border transition-colors ${
+            active
+              ? 'bg-indigo-600 text-white border-indigo-600'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+          }`;
+          let dot = '';
+          if (status === 'loading') dot = `<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>`;
+          else if (status === 'done') dot = `<span class="w-2 h-2 rounded-full ${active ? 'bg-white' : 'bg-emerald-500'}"></span>`;
+          else if (status === 'error') dot = `<span class="w-2 h-2 rounded-full bg-rose-500"></span>`;
+          btn.innerHTML = `${dot}<span>${escapeHtml(label)}</span><span class="opacity-75">${status === 'error' ? 'N/A' : count}</span>`;
+          btn.addEventListener('click', () => {
+            state.activeSourceFilter = key;
+            renderSourcePills();
+            renderLiveResults();
+          });
+          return btn;
+        };
+
+        container.appendChild(makePill('all', 'All sources', 'idle', totalAll));
+        Object.entries(state.sourceStatuses).forEach(([k, v]) => {
+          container.appendChild(makePill(k, v.label, v.status, v.count));
+        });
+      }
+
+      function isSaved(id) {
+        return state.saved.some(s => s.id === id);
+      }
+
+      function toggleSave(item) {
+        const idx = state.saved.findIndex(s => s.id === item.id);
+        if (idx >= 0) {
+          state.saved.splice(idx, 1);
+          showToast('Removed from shortlist');
+        } else {
+          state.saved.unshift({ ...item, savedAt: Date.now() });
+          showToast('Saved to shortlist', 'success');
+        }
+        storage.set('lf_saved', state.saved);
+        updateSavedBadges();
+        renderLiveResults();
+        if (state.mode === 'saved') renderSaved();
+        if (state.activeLightboxItem && state.activeLightboxItem.id === item.id) {
+          updateLightboxSaveBtn();
+        }
+      }
+
+      function updateSavedBadges() {
+        const c = state.saved.length;
+        $('savedBadgeDesktop').textContent = c;
+        $('savedBadgeMobile').textContent = c;
+      }
+
+      function buildPhotoCard(item, { showRemove = false } = {}) {
+        const saved = isSaved(item.id);
+        const card = document.createElement('div');
+        card.className = 'photo-card group bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-700 transition-all flex flex-col cursor-pointer';
+        const dimsText = item.width && item.height ? `${item.width}×${item.height}` : '';
+        card.innerHTML = `
+          <div class="relative aspect-[4/3] bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <img src="${escapeHtml(item.thumb)}" alt="${escapeHtml(item.title)}" loading="lazy" class="w-full h-full object-cover" />
+            <div class="absolute top-2 left-2 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-semibold backdrop-blur-sm max-w-[70%] truncate">${escapeHtml(item.sourceLabel)}</div>
+            <button type="button" class="card-save-btn absolute top-2 right-2 p-1.5 rounded-lg backdrop-blur-sm transition-colors ${
+              showRemove
+                ? 'bg-rose-600/90 text-white hover:bg-rose-700'
+                : saved
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-900/60 text-white hover:bg-slate-900'
+            }" title="${showRemove ? 'Remove from shortlist' : saved ? 'Saved' : 'Save photo'}">
+              <i data-lucide="${showRemove ? 'trash-2' : 'bookmark'}" class="w-3.5 h-3.5"></i>
+            </button>
+            ${dimsText ? `<div class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[10px] font-mono backdrop-blur-sm">${dimsText}</div>` : ''}
+          </div>
+          <div class="p-2.5 flex-1 flex flex-col justify-between gap-1">
+            <h3 class="text-xs font-semibold text-slate-900 dark:text-slate-100 line-clamp-2 leading-snug">${escapeHtml(item.title)}</h3>
+            <div class="flex items-center justify-between gap-1 text-[10px] text-slate-500 dark:text-slate-400">
+              <span class="truncate">${escapeHtml(item.license)}</span>
+              <span class="shrink-0 font-semibold text-indigo-600 dark:text-indigo-400 opacity-0 group-hover:opacity-100 transition-opacity">Inspect →</span>
+            </div>
+          </div>
+        `;
+        const imgEl = card.querySelector('img');
+        imgEl.addEventListener('error', () => {
+          imgEl.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"><rect width="400" height="300" fill="#1e293b"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="14">Preview unavailable</text></svg>`);
+        });
+        card.querySelector('.card-save-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleSave(item);
+        });
+        card.addEventListener('click', () => openLightbox(item));
+        return card;
+      }
+
+      function renderLiveResults() {
+        const grid = $('liveResultsGrid');
+        const empty = $('liveEmptyState');
+        const filterTxt = $('resultFilterInput').value.trim().toLowerCase();
+        const minW = parseInt($('minWidthSelect').value, 10) || 0;
+        const sortBy = $('sortSelect').value;
+
+        let list = state.liveResults.filter(item => {
+          if (state.activeSourceFilter !== 'all' && item.source !== state.activeSourceFilter) return false;
+          if (minW > 0 && item.width > 0 && item.width < minW) return false;
+          if (minW > 0 && item.width === 0) return false;
+          if (filterTxt) {
+            const hay = `${item.title} ${item.description} ${item.creator} ${item.sourceLabel} ${item.license}`.toLowerCase();
+            if (!hay.includes(filterTxt)) return false;
+          }
+          return true;
+        });
+
+        if (sortBy === 'resolution') {
+          list = [...list].sort((a, b) => (b.width * b.height) - (a.width * a.height));
+        } else if (sortBy === 'source') {
+          list = [...list].sort((a, b) => a.sourceLabel.localeCompare(b.sourceLabel));
+        }
+
+        $('totalLiveCount').textContent = `(${list.length} photos)`;
+
+        const anyLoading = Object.values(state.sourceStatuses).some(s => s.status === 'loading');
+        grid.innerHTML = '';
+
+        if (list.length === 0) {
+          empty.classList.remove('hidden');
+          if (anyLoading) {
+            empty.innerHTML = `
+              <div class="w-10 h-10 rounded-full border-4 border-indigo-200 border-t-indigo-600 animate-spin mx-auto mb-3"></div>
+              <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Searching open photo archives...</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Querying Wikimedia Commons, Openverse, and NASA Images simultaneously.</p>
+            `;
+          } else if (state.lastQuery) {
+            empty.innerHTML = `
+              <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="image-off" class="w-6 h-6"></i>
+              </div>
+              <h3 class="text-sm font-semibold text-slate-900 dark:text-white">No matching open-archive previews</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Try broadening your filters or launch Google, Bing, or Yandex from the matrix above.</p>
+            `;
+          }
+        } else {
+          empty.classList.add('hidden');
+          list.forEach(item => grid.appendChild(buildPhotoCard(item)));
+        }
+
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // ---------- Lightbox ----------
+      function openLightbox(item) {
+        state.activeLightboxItem = item;
+        $('lbImage').src = item.fullUrl || item.thumb;
+        $('lbSourceBadge').textContent = item.sourceLabel;
+        $('lbDimsBadge').textContent = item.width && item.height ? `${item.width} × ${item.height} px` : 'Resolution unknown';
+        $('lbLicenseBadge').textContent = item.license || 'Open License';
+        $('lbTitle').textContent = item.title;
+        $('lbCreator').textContent = item.creator ? `By ${item.creator}` : '';
+        $('lbDescription').textContent = item.description || 'No additional description provided by the source archive.';
+        $('lbSourceLink').href = item.pageUrl || item.fullUrl;
+        $('lbFullImageLink').href = item.fullUrl;
+        updateLightboxSaveBtn();
+        $('lightboxModal').classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function updateLightboxSaveBtn() {
+        const item = state.activeLightboxItem;
+        if (!item) return;
+        const saved = isSaved(item.id);
+        $('lbSaveBtn').innerHTML = `<i data-lucide="bookmark" class="w-3.5 h-3.5"></i><span>${saved ? 'Saved' : 'Save'}</span>`;
+        if (saved) {
+          $('lbSaveBtn').classList.add('text-indigo-600', 'border-indigo-300', 'dark:text-indigo-300');
+        } else {
+          $('lbSaveBtn').classList.remove('text-indigo-600', 'border-indigo-300', 'dark:text-indigo-300');
+        }
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // ---------- Reverse Image Analysis (Canvas Dominant Palette) ----------
+      const NAMED_COLORS = [
+        ['red', [220, 40, 40]], ['orange', [240, 130, 30]], ['yellow', [240, 210, 50]],
+        ['green', [45, 165, 75]], ['teal', [30, 165, 165]], ['blue', [45, 110, 225]],
+        ['navy', [25, 45, 115]], ['purple', [135, 65, 195]], ['pink', [235, 115, 170]],
+        ['brown', [135, 85, 50]], ['beige', [215, 195, 160]], ['white', [245, 245, 245]],
+        ['gray', [135, 135, 140]], ['black', [25, 25, 30]]
+      ];
+
+      function rgbToHex(r, g, b) {
+        return '#' + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('').toUpperCase();
+      }
+
+      function nearestColorName(r, g, b) {
+        let best = 'blue';
+        let bestDist = Infinity;
+        for (const [name, [nr, ng, nb]] of NAMED_COLORS) {
+          const d = (r - nr) ** 2 + (g - ng) ** 2 + (b - nb) ** 2;
+          if (d < bestDist) {
+            bestDist = d;
+            best = name;
+          }
+        }
+        return best;
+      }
+
+      function analyzeImagePixels(imgEl) {
+        try {
+          const size = 64;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(imgEl, 0, 0, size, size);
+          const data = ctx.getImageData(0, 0, size, size).data;
+
+          const buckets = new Map();
+          let sumLum = 0;
+          let count = 0;
+
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3] < 128) continue;
+            const r = data[i], g = data[i + 1], b = data[i + 2];
+            sumLum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            count++;
+            const qr = Math.round(r / 32) * 32;
+            const qg = Math.round(g / 32) * 32;
+            const qb = Math.round(b / 32) * 32;
+            const key = `${qr},${qg},${qb}`;
+            const cur = buckets.get(key) || { count: 0, r: 0, g: 0, b: 0 };
+            cur.count++;
+            cur.r += r;
+            cur.g += g;
+            cur.b += b;
+            buckets.set(key, cur);
+          }
+
+          const sorted = [...buckets.values()].sort((a, b) => b.count - a.count);
+          const palette = [];
+          for (const b of sorted) {
+            if (palette.length >= 5) break;
+            const r = b.r / b.count, g = b.g / b.count, bl = b.b / b.count;
+            const tooClose = palette.some(p => Math.hypot(p.r - r, p.g - g, p.b - bl) < 42);
+            if (!tooClose) {
+              palette.push({
+                r, g, b: bl,
+                hex: rgbToHex(r, g, b),
+                pct: Math.round((b.count / Math.max(count, 1)) * 100),
+                name: nearestColorName(r, g, bl)
+              });
+            }
+          }
+
+          const avgLum = sumLum / Math.max(count, 1);
+          const tone = avgLum > 175 ? 'Bright / High-Key' : avgLum < 80 ? 'Dark / Low-Key' : 'Balanced Midtone';
+          return { palette, tone, corsBlocked: false };
+        } catch (_) {
+          return { palette: [], tone: 'External URL', corsBlocked: true };
+        }
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes) return '—';
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / 1048576).toFixed(2) + ' MB';
+      }
+
+      function formatAspect(w, h) {
+        if (!w || !h) return '—';
+        const r = w / h;
+        if (Math.abs(r - 1) < 0.08) return '1:1 Square';
+        if (r > 1.9) return `${r.toFixed(1)}:1 Wide`;
+        if (r > 1.1) return `${r.toFixed(2)}:1 Landscape`;
+        return `1:${(1 / r).toFixed(2)} Portrait`;
+      }
+
+      function processAttachedFile(file) {
+        if (!file || !file.type.startsWith('image/')) {
+          showToast('Please attach a valid image file', 'warn');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const dataUrl = e.target.result;
+          const probe = new Image();
+          probe.onload = () => {
+            const analysis = analyzeImagePixels(probe);
+            state.attached = {
+              type: 'file',
+              name: file.name || 'pasted-image.png',
+              src: dataUrl,
+              url: null,
+              width: probe.naturalWidth,
+              height: probe.naturalHeight,
+              fileSize: file.size,
+              mime: file.type,
+              palette: analysis.palette,
+              tone: analysis.tone,
+              corsBlocked: false,
+              colorKeyword: analysis.palette[0]?.name || ''
+            };
+            renderAttachedAnalysis();
+            renderReverseEngines();
+            showToast('Photo analyzed — ready for reverse search', 'success');
+          };
+          probe.onerror = () => showToast('Could not read that image file', 'error');
+          probe.src = dataUrl;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function processAttachedUrl(rawUrl) {
+        const clean = (rawUrl || '').trim();
+        if (!/^https?:\/\/.+/i.test(clean)) {
+          showToast('Enter a valid public https:// image URL', 'warn');
+          return;
+        }
+        $('imageUrlInput').value = clean;
+        const namePart = clean.split('/').pop().split('?')[0] || 'remote-image';
+        state.attached = {
+          type: 'url',
+          name: namePart,
+          src: clean,
+          url: clean,
+          width: 0,
+          height: 0,
+          fileSize: 0,
+          mime: 'URL',
+          palette: [],
+          tone: 'Loading...',
+          corsBlocked: false,
+          colorKeyword: ''
+        };
+        renderAttachedAnalysis();
+        renderReverseEngines();
+
+        const probe = new Image();
+        probe.crossOrigin = 'anonymous';
+        probe.onload = () => {
+          if (!state.attached || state.attached.url !== clean) return;
+          const analysis = analyzeImagePixels(probe);
+          state.attached.width = probe.naturalWidth;
+          state.attached.height = probe.naturalHeight;
+          state.attached.palette = analysis.palette;
+          state.attached.tone = analysis.tone;
+          state.attached.corsBlocked = analysis.corsBlocked;
+          state.attached.colorKeyword = analysis.palette[0]?.name || '';
+          renderAttachedAnalysis();
+        };
+        probe.onerror = () => {
+          if (!state.attached || state.attached.url !== clean) return;
+          state.attached.tone = 'External URL';
+          state.attached.corsBlocked = true;
+          renderAttachedAnalysis();
+        };
+        probe.src = clean;
+        showToast('Reverse-search links built for all 8 engines', 'success');
+      }
+
+      function renderAttachedAnalysis() {
+        const card = $('attachedAnalysisCard');
+        const a = state.attached;
+        if (!a) {
+          card.classList.add('hidden');
+          return;
+        }
+        card.classList.remove('hidden');
+        $('attachedPreviewImg').src = a.src;
+        $('attachedModeBadge').textContent = a.type === 'url' ? 'Public URL' : 'Local File';
+        $('attachedNameText').textContent = a.name;
+        $('localFileNotice').classList.toggle('hidden', a.type !== 'file');
+        $('paletteCorsNote').classList.toggle('hidden', !a.corsBlocked);
+
+        const stats = [
+          { label: 'Dimensions', value: a.width && a.height ? `${a.width} × ${a.height}` : 'Remote URL' },
+          { label: 'Orientation', value: formatAspect(a.width, a.height) },
+          { label: 'Size / Type', value: a.type === 'file' ? formatBytes(a.fileSize) : 'Web Image' },
+          { label: 'Tone', value: a.tone || '—' }
+        ];
+        $('attachedStatsGrid').innerHTML = stats.map(s => `
+          <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">${escapeHtml(s.label)}</div>
+            <div class="text-xs font-bold text-slate-900 dark:text-white mt-0.5 truncate">${escapeHtml(s.value)}</div>
+          </div>
+        `).join('');
+
+        const palEl = $('paletteContainer');
+        palEl.innerHTML = '';
+        if (a.palette.length === 0) {
+          palEl.innerHTML = `<span class="text-xs text-slate-400">${a.corsBlocked ? 'Unavailable due to remote host rules.' : 'No palette extracted yet.'}</span>`;
+        } else {
+          a.palette.forEach(p => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 text-xs transition-colors';
+            btn.innerHTML = `<span class="w-4 h-4 rounded-md border border-slate-300/60" style="background:${p.hex}"></span><span class="font-mono text-[11px] font-semibold">${p.hex}</span><span class="text-[10px] text-slate-400">${p.name}</span>`;
+            btn.addEventListener('click', () => copyText(p.hex, `Copied ${p.hex}`));
+            palEl.appendChild(btn);
+          });
+        }
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function renderReverseEngines() {
+        const grid = $('reverseEnginesGrid');
+        const hasUrl = Boolean(state.attached && state.attached.type === 'url' && state.attached.url);
+        const targetUrl = hasUrl ? state.attached.url : '';
+        grid.innerHTML = '';
+
+        REVERSE_ENGINES.forEach(eng => {
+          const isSelected = state.selectedReverseEngines.has(eng.id);
+          const href = hasUrl ? eng.urlFor(targetUrl) : eng.uploadHome;
+          const card = document.createElement('div');
+          card.className = `rounded-xl border p-3.5 flex flex-col justify-between gap-3 transition-all ${
+            isSelected
+              ? 'border-indigo-300 dark:border-indigo-700/80 bg-indigo-50/35 dark:bg-indigo-950/20'
+              : 'border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/40'
+          }`;
+          card.innerHTML = `
+            <label class="flex items-start gap-2.5 cursor-pointer">
+              <input type="checkbox" class="rev-checkbox mt-0.5 accent-indigo-600 rounded" data-rev-id="${eng.id}" ${isSelected ? 'checked' : ''} />
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full ${eng.accent} shrink-0"></span>
+                  <span class="text-xs font-bold text-slate-900 dark:text-white">${escapeHtml(eng.name)}</span>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">${escapeHtml(eng.specialty)}</p>
+              </div>
+            </label>
+            <a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" class="w-full py-2 px-3 rounded-lg ${
+              hasUrl
+                ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 text-slate-700 dark:text-slate-200'
+            } text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors">
+              <span>${hasUrl ? 'Search URL Now' : 'Open Upload Page'}</span>
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+            </a>
+          `;
+          grid.appendChild(card);
+        });
+
+        grid.querySelectorAll('.rev-checkbox').forEach(cb => {
+          cb.addEventListener('change', (e) => {
+            const id = e.target.dataset.revId;
+            if (e.target.checked) state.selectedReverseEngines.add(id);
+            else state.selectedReverseEngines.delete(id);
+            renderReverseEngines();
+          });
+        });
+
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // Convert attached image to PNG blob for clipboard/download
+      function renderAttachedToCanvasBlob() {
+        return new Promise((resolve, reject) => {
+          const img = $('attachedPreviewImg');
+          if (!img || !img.src) return reject(new Error('No image'));
+          const c = document.createElement('canvas');
+          c.width = img.naturalWidth || img.width;
+          c.height = img.naturalHeight || img.height;
+          if (!c.width || !c.height) return reject(new Error('Invalid dimensions'));
+          try {
+            c.getContext('2d').drawImage(img, 0, 0);
+            c.toBlob(blob => blob ? resolve(blob) : reject(new Error('Blob failed')), 'image/png');
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      // ---------- Saved Shortlist ----------
+      function renderSaved() {
+        const grid = $('savedGrid');
+        const empty = $('savedEmptyState');
+        grid.innerHTML = '';
+        if (state.saved.length === 0) {
+          empty.classList.remove('hidden');
+        } else {
+          empty.classList.add('hidden');
+          state.saved.forEach(item => grid.appendChild(buildPhotoCard(item, { showRemove: true })));
+        }
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function triggerDownload(content, filename, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      // ---------- History ----------
+      function renderHistory() {
+        const list = $('historyList');
+        if (state.history.length === 0) {
+          list.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">No recent searches yet.</div>`;
+          return;
+        }
+        list.innerHTML = '';
+        state.history.forEach(h => {
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = 'w-full px-5 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors flex items-center justify-between gap-2';
+          row.innerHTML = `
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-slate-900 dark:text-white truncate">${escapeHtml(h.q)}</div>
+              <div class="text-[11px] font-mono text-slate-400 truncate">${escapeHtml(h.compiled)}</div>
+            </div>
+            <i data-lucide="arrow-up-left" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+          `;
+          row.addEventListener('click', () => {
+            $('historyModal').classList.add('hidden');
+            $('queryInput').value = h.q;
+            setMode('describe');
+            runLiveSearch(h.q);
+          });
+          list.appendChild(row);
+        });
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // ---------- Event Wiring ----------
+      $('brandBtn').addEventListener('click', () => setMode('describe'));
+      document.querySelectorAll('.mode-tab').forEach(btn => {
+        btn.addEventListener('click', () => setMode(btn.dataset.mode));
+      });
+
+      $('themeBtn').addEventListener('click', () => {
+        state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        applyTheme();
+      });
+
+      $('toggleOperatorsBtn').addEventListener('click', () => {
+        state.operatorsOpen = !state.operatorsOpen;
+        $('operatorsPanel').classList.toggle('hidden', !state.operatorsOpen);
+        $('operatorsChevron').style.transform = state.operatorsOpen ? 'rotate(0deg)' : 'rotate(-90deg)';
+      });
+
+      $('describeForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        runLiveSearch();
+      });
+
+      $('queryInput').addEventListener('input', renderTextEngines);
+      document.querySelectorAll('.filter-input').forEach(el => {
+        el.addEventListener('input', renderTextEngines);
+        el.addEventListener('change', renderTextEngines);
+      });
+
+      $('clearQueryBtn').addEventListener('click', () => {
+        $('queryInput').value = '';
+        renderTextEngines();
+        $('queryInput').focus();
+      });
+
+      document.querySelectorAll('.example-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          $('queryInput').value = chip.dataset.q;
+          runLiveSearch(chip.dataset.q);
+        });
+      });
+
+      document.querySelectorAll('.site-preset').forEach(btn => {
+        btn.addEventListener('click', () => {
+          $('siteInput').value = btn.dataset.site;
+          renderTextEngines();
+        });
+      });
+
+      $('resetFiltersBtn').addEventListener('click', () => {
+        ['exactInput', 'excludeInput', 'siteInput'].forEach(id => $(id).value = '');
+        ['filetypeSelect', 'sizeSelect', 'aspectSelect', 'licenseSelect', 'timeSelect'].forEach(id => $(id).value = '');
+        renderTextEngines();
+        showToast('Filters reset');
+      });
+
+      $('copyCompiledQueryBtn').addEventListener('click', () => {
+        const txt = compileDeepQuery(getFilters());
+        if (!txt) return showToast('Nothing to copy yet', 'warn');
+        copyText(txt, 'Compiled query copied');
+      });
+
+      $('selectAllTextEnginesBtn').addEventListener('click', () => {
+        if (state.selectedTextEngines.size === TEXT_ENGINES.length) {
+          state.selectedTextEngines.clear();
+          $('selectAllTextEnginesBtn').textContent = 'Select All';
+        } else {
+          TEXT_ENGINES.forEach(e => state.selectedTextEngines.add(e.id));
+          $('selectAllTextEnginesBtn').textContent = 'Clear All';
+        }
+        renderTextEngines();
+      });
+
+      $('copyAllTextUrlsBtn').addEventListener('click', () => {
+        const f = getFilters();
+        const compiled = compileDeepQuery(f);
+        if (!compiled) return showToast('Enter a search query first', 'warn');
+        const urls = TEXT_ENGINES
+          .filter(e => state.selectedTextEngines.has(e.id))
+          .map(e => `${e.name}: ${e.buildUrl(compiled, f)}`);
+        if (!urls.length) return showToast('Select at least one engine', 'warn');
+        copyText(urls.join('\n'), `Copied ${urls.length} engine URLs`);
+      });
+
+      $('launchSelectedTextBtn').addEventListener('click', () => {
+        const f = getFilters();
+        const compiled = compileDeepQuery(f);
+        if (!compiled) return showToast('Enter a search query first', 'warn');
+        const chosen = TEXT_ENGINES.filter(e => state.selectedTextEngines.has(e.id));
+        if (!chosen.length) return showToast('Select at least one engine', 'warn');
+        let blocked = 0;
+        chosen.forEach(e => {
+          const w = window.open(e.buildUrl(compiled, f), '_blank', 'noopener,noreferrer');
+          if (!w) blocked++;
+        });
+        if (blocked > 0) showToast(`${blocked} tab(s) blocked by browser — click individual "Open" buttons`, 'warn');
+        else showToast(`Opened ${chosen.length} search engines`, 'success');
+      });
+
+      $('resultFilterInput').addEventListener('input', renderLiveResults);
+      $('minWidthSelect').addEventListener('change', renderLiveResults);
+      $('sortSelect').addEventListener('change', renderLiveResults);
+
+      // Reverse mode events
+      const dropzone = $('dropzone');
+      dropzone.addEventListener('click', () => $('fileInput').click());
+      dropzone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          $('fileInput').click();
+        }
+      });
+      $('fileInput').addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) processAttachedFile(e.target.files[0]);
+      });
+      ['dragenter', 'dragover'].forEach(ev => {
+        dropzone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropzone.classList.add('dropzone-active');
+        });
+      });
+      ['dragleave', 'drop'].forEach(ev => {
+        dropzone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropzone.classList.remove('dropzone-active');
+        });
+      });
+      dropzone.addEventListener('drop', (e) => {
+        const file = e.dataTransfer?.files?.[0];
+        if (file) processAttachedFile(file);
+      });
+
+      // Global paste handler for Ctrl+V images
+      window.addEventListener('paste', (e) => {
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (const it of items) {
+          if (it.type.startsWith('image/')) {
+            const file = it.getAsFile();
+            if (file) {
+              setMode('reverse');
+              processAttachedFile(file);
+              break;
+            }
+          }
+        }
+      });
+
+      $('loadUrlBtn').addEventListener('click', () => processAttachedUrl($('imageUrlInput').value));
+      $('imageUrlInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          processAttachedUrl($('imageUrlInput').value);
+        }
+      });
+
+      $('copyImageClipboardBtn').addEventListener('click', async () => {
+        try {
+          const blob = await renderAttachedToCanvasBlob();
+          if (navigator.clipboard && window.ClipboardItem) {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            showToast('Image copied — paste (Ctrl+V) in any engine', 'success');
+          } else {
+            showToast('Use the PNG button to download and drag into engines', 'warn');
+          }
+        } catch (_) {
+          showToast('Copy blocked for this remote image — open URL directly below', 'warn');
+        }
+      });
+
+      $('downloadPngBtn').addEventListener('click', async () => {
+        try {
+          const blob = await renderAttachedToCanvasBlob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'lensforge-reference.png';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('Saved PNG reference', 'success');
+        } catch (_) {
+          showToast('Download unavailable for this cross-origin image', 'warn');
+        }
+      });
+
+      $('clearAttachedBtn').addEventListener('click', () => {
+        state.attached = null;
+        $('fileInput').value = '';
+        $('imageUrlInput').value = '';
+        renderAttachedAnalysis();
+        renderReverseEngines();
+      });
+
+      $('searchByVisualCluesBtn').addEventListener('click', () => {
+        const clues = $('reverseCluesInput').value.trim();
+        const color = state.attached?.colorKeyword || '';
+        const q = [clues, color].filter(Boolean).join(' ').trim();
+        if (!q) {
+          showToast('Add text clues first or attach a local photo for color hints', 'warn');
+          $('reverseCluesInput').focus();
+          return;
+        }
+        $('queryInput').value = q;
+        setMode('describe');
+        runLiveSearch(q);
+      });
+
+      $('copyAllReverseUrlsBtn').addEventListener('click', () => {
+        const hasUrl = Boolean(state.attached && state.attached.type === 'url' && state.attached.url);
+        const chosen = REVERSE_ENGINES.filter(e => state.selectedReverseEngines.has(e.id));
+        if (!chosen.length) return showToast('Select at least one engine', 'warn');
+        const urls = chosen.map(e => `${e.name}: ${hasUrl ? e.urlFor(state.attached.url) : e.uploadHome}`);
+        copyText(urls.join('\n'), `Copied ${urls.length} reverse search links`);
+      });
+
+      $('launchSelectedReverseBtn').addEventListener('click', () => {
+        const hasUrl = Boolean(state.attached && state.attached.type === 'url' && state.attached.url);
+        const chosen = REVERSE_ENGINES.filter(e => state.selectedReverseEngines.has(e.id));
+        if (!chosen.length) return showToast('Select at least one engine', 'warn');
+        let blocked = 0;
+        chosen.forEach(e => {
+          const href = hasUrl ? e.urlFor(state.attached.url) : e.uploadHome;
+          const w = window.open(href, '_blank', 'noopener,noreferrer');
+          if (!w) blocked++;
+        });
+        if (blocked > 0) showToast(`${blocked} tab(s) blocked — click individual engine buttons`, 'warn');
+        else showToast(`Opened ${chosen.length} reverse engines`, 'success');
+      });
+
+      // Saved shortlist events
+      $('copySavedUrlsBtn').addEventListener('click', () => {
+        if (!state.saved.length) return showToast('Shortlist is empty', 'warn');
+        copyText(state.saved.map(s => s.fullUrl).join('\n'), `Copied ${state.saved.length} photo URLs`);
+      });
+
+      $('exportCsvBtn').addEventListener('click', () => {
+        if (!state.saved.length) return showToast('Shortlist is empty', 'warn');
+        const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const rows = [['Title', 'Source', 'Dimensions', 'License', 'Creator', 'Image URL', 'Page URL'].map(esc).join(',')];
+        state.saved.forEach(s => {
+          rows.push([s.title, s.sourceLabel, s.width && s.height ? `${s.width}x${s.height}` : '', s.license, s.creator, s.fullUrl, s.pageUrl].map(esc).join(','));
+        });
+        triggerDownload(rows.join('\n'), 'lensforge-shortlist.csv', 'text/csv');
+        showToast('Exported CSV shortlist', 'success');
+      });
+
+      $('exportJsonBtn').addEventListener('click', () => {
+        if (!state.saved.length) return showToast('Shortlist is empty', 'warn');
+        triggerDownload(JSON.stringify(state.saved, null, 2), 'lensforge-shortlist.json', 'application/json');
+        showToast('Exported JSON shortlist', 'success');
+      });
+
+      $('clearSavedBtn').addEventListener('click', () => {
+        if (!state.saved.length) return;
+        openConfirm('Clear saved shortlist?', `This will remove all ${state.saved.length} saved photos from your shortlist.`, () => {
+          state.saved = [];
+          storage.set('lf_saved', []);
+          updateSavedBadges();
+          renderSaved();
+          renderLiveResults();
+          showToast('Shortlist cleared');
+        });
+      });
+
+      // Lightbox events
+      $('closeLightboxBtn').addEventListener('click', () => $('lightboxModal').classList.add('hidden'));
+      $('lightboxModal').addEventListener('click', (e) => {
+        if (e.target === $('lightboxModal')) $('lightboxModal').classList.add('hidden');
+      });
+      $('lbSaveBtn').addEventListener('click', () => {
+        if (state.activeLightboxItem) toggleSave(state.activeLightboxItem);
+      });
+      $('lbCopyUrlBtn').addEventListener('click', () => {
+        if (state.activeLightboxItem) copyText(state.activeLightboxItem.fullUrl, 'Image URL copied');
+      });
+      $('lbReverseBtn').addEventListener('click', () => {
+        const item = state.activeLightboxItem;
+        if (!item) return;
+        $('lightboxModal').classList.add('hidden');
+        setMode('reverse');
+        processAttachedUrl(item.fullUrl);
+      });
+
+      // History events
+      $('historyBtn').addEventListener('click', () => {
+        renderHistory();
+        $('historyModal').classList.remove('hidden');
+      });
+      $('closeHistoryBtn').addEventListener('click', () => $('historyModal').classList.add('hidden'));
+      $('historyModal').addEventListener('click', (e) => {
+        if (e.target === $('historyModal')) $('historyModal').classList.add('hidden');
+      });
+      $('clearHistoryBtn').addEventListener('click', () => {
+        state.history = [];
+        storage.set('lf_history', []);
+        renderHistory();
+        showToast('History cleared');
+      });
+
+      // Confirm modal events
+      $('confirmCancelBtn').addEventListener('click', () => {
+        $('confirmModal').classList.add('hidden');
+        state.confirmCallback = null;
+      });
+      $('confirmOkBtn').addEventListener('click', () => {
+        $('confirmModal').classList.add('hidden');
+        if (typeof state.confirmCallback === 'function') state.confirmCallback();
+        state.confirmCallback = null;
+      });
+
+      // Keyboard shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          $('lightboxModal').classList.add('hidden');
+          $('historyModal').classList.add('hidden');
+          $('confirmModal').classList.add('hidden');
+        }
+      });
+
+      // ---------- Initial Render ----------
+      setMode('describe');
+      renderTextEngines();
+      renderReverseEngines();
+      renderSourcePills();
+      updateSavedBadges();
+      renderLiveResults();
+    })();
+  </script>
+</body>
+</html>
